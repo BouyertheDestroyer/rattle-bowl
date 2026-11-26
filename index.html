@@ -15,21 +15,19 @@
   }
   canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
   #top {
-    position: fixed; top: 0; left: 0; right: 0; height: 64px; pointer-events: none;
-    display: flex; align-items: center; justify-content: center; gap: 32px;
+    position: fixed; top: 0; left: 0; right: 0; height: 58px; pointer-events: none;
+    display: flex; align-items: center; justify-content: center;
   }
-  .sc { display: flex; align-items: baseline; gap: 10px; font-weight: 800; letter-spacing: .05em; }
-  .sc b { font-size: 40px; }
-  .sc.red { color: #ff7477; } .sc.blue { color: #7fb0ff; }
-  #mid { text-align: center; min-width: 260px; }
-  #situ { font-size: 22px; font-weight: 700; }
-  #sub { font-size: 14px; opacity: .75; }
-  #clock { font-variant-numeric: tabular-nums; }
-  #clock.low { color: #ffd54a; opacity: 1; font-weight: 700; }
-  #tools { position: absolute; right: 8px; top: 10px; pointer-events: auto; display: flex; gap: 6px; }
+  #board { display: flex; align-items: flex-end; gap: clamp(10px, 1.8vw, 34px); }
+  .f { display: flex; flex-direction: column; align-items: center; line-height: 1; white-space: nowrap; }
+  .f i { font-style: normal; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; opacity: .65; margin-bottom: 4px; }
+  .f b { font-size: clamp(18px, 2.3vw, 36px); font-weight: 800; font-variant-numeric: tabular-nums; }
+  .f.red b { color: #ff7477; } .f.blue b { color: #7fb0ff; }
+  #vClock.low { color: #ffd54a; }
+  #tools { position: absolute; right: 8px; top: 9px; pointer-events: auto; display: flex; gap: 6px; }
   #tools button { padding: 8px 12px; font-size: 18px; }
   .panel {
-    position: fixed; top: 72px; bottom: 84px; display: flex; flex-direction: column; gap: 10px;
+    position: fixed; top: 64px; bottom: 80px; display: flex; flex-direction: column; gap: 10px;
     padding: 0 10px; overflow-y: auto; box-sizing: border-box;
   }
   #panelRed { left: 0; } #panelBlue { right: 0; }
@@ -82,14 +80,37 @@
   #help h2:first-child { margin-top: 0; }
   #help ul { max-width: 720px; font-size: 19px; line-height: 1.45; padding-left: 22px; margin: 6px 0; }
   #help button { margin-top: 20px; }
+  #replay {
+    position: fixed; left: 50%; top: 56%; transform: translate(-50%, -50%); width: min(60vw, 960px); box-sizing: border-box;
+    background: #0d120d; border: 4px solid #f4f4f4; border-radius: 16px; box-shadow: 0 12px 48px #000c;
+    pointer-events: none; z-index: 5;
+  }
+  #replay[hidden] { display: none; }
+  #rcv { position: static; display: block; border-radius: 12px 12px 0 0; }
+  /* The label straddles the top edge: 40% of it inside the pop-up, 60% above. */
+  #rLabel {
+    position: absolute; left: 50%; top: 0; transform: translate(-50%, -60%) rotate(-4deg); white-space: nowrap;
+    font: 900 clamp(40px, 7.5vw, 120px)/1 Impact, "Arial Black", system-ui, sans-serif; letter-spacing: .02em;
+    color: #ffd83a; -webkit-text-stroke: 5px #111; paint-order: stroke fill;
+    text-shadow: 0 7px 0 #111, 0 12px 28px #000; animation: pop .5s cubic-bezier(.2, 1.7, .4, 1);
+  }
+  @keyframes pop { from { transform: translate(-50%, -60%) rotate(-14deg) scale(.15); } }
+  #rSub { text-align: center; font-size: clamp(16px, 1.8vw, 26px); font-weight: 800; padding: 8px 12px 12px; }
 </style>
 </head>
 <body>
 <canvas id="field"></canvas>
 <div id="top">
-  <div class="sc red"><span>RED</span><b id="scoreRed">0</b></div>
-  <div id="mid"><div id="situ"></div><div id="sub"><span id="quarter"></span> <span id="clock"></span></div></div>
-  <div class="sc blue"><b id="scoreBlue">0</b><span>BLUE</span></div>
+  <div id="board">
+    <div class="f red"><i>Red</i><b id="scoreRed">0</b></div>
+    <div class="f"><i>Down</i><b id="vDown">–</b></div>
+    <div class="f"><i>Yards to go</i><b id="vTogo">–</b></div>
+    <div class="f"><i>Yard line</i><b id="vSpot">–</b></div>
+    <div class="f"><i>Quarter</i><b id="vQtr">–</b></div>
+    <div class="f"><i>Plays left in quarter</i><b id="vLeft">–</b></div>
+    <div class="f blue"><i>Blue</i><b id="scoreBlue">0</b></div>
+    <div class="f"><i>Play clock</i><b id="vClock">–</b></div>
+  </div>
   <div id="tools"><button id="helpBtn" title="Help">?</button><button id="mute" title="Sound on/off">🔊</button><button id="full" title="Full screen">⛶</button></div>
 </div>
 <div class="panel" id="panelRed" data-team="red"></div>
@@ -97,21 +118,31 @@
 <button id="snap" hidden>SNAP</button>
 <div id="msg"><div id="msgMain"></div><div id="msgSub"></div></div>
 <div id="overlay"></div>
+<div id="replay" hidden><canvas id="rcv"></canvas><div id="rLabel"></div><div id="rSub"></div></div>
 <div id="help" hidden>
   <div>
     <h2>Before the snap</h2>
     <ul>
-      <li>Tap the formation button on your side to open the drawer, then pick a formation.</li>
+      <li>Tap the formation button on your side to open the drawer, then pick a formation. Offense formations are marked <b>(p)</b> for a pass play or <b>(r)</b> for a run play.</li>
       <li>Drag a player to move him. Drag the dot in front of him to turn him.</li>
       <li>Press <b>Ready</b>. Your team hides until the other side is ready. Tap it again to change your mind.</li>
-      <li>When both teams are ready, the offense presses <b>SNAP</b>. If the play clock runs out, both teams are made ready.</li>
+      <li>When both teams are ready, press <b>SNAP</b>. If the play clock runs out, both teams are made ready.</li>
       <li>Offense on 4th down: <b>Punt</b> (tap twice), or <b>Field goal</b> when close enough: hold it, and let go when the arrow points between the posts.</li>
     </ul>
     <h2>During the play</h2>
     <ul>
-      <li><b>Pass:</b> hold <b>Hold to pass</b>. An arrow sweeps back and forth; let go to throw where it points.</li>
+      <li><b>Pass:</b> press <b>Pass</b>, then within 3 seconds tap the spot where the ball should go. On a run play the button is <b>Lateral</b>, and the spot must be level with or behind the quarterback.</li>
+      <li>Anyone within two player-widths of where the ball comes down can catch it, from either team; the closer, the likelier. With nobody near the quarterback, somebody catches it 9 times in 10. A defender within one player-width of the quarterback makes that worse, the closer he gets.</li>
+      <li>A dropped lateral is dead where it lands.</li>
       <li><b>Hand off:</b> tap a teammate standing next to the quarterback.</li>
       <li>The play ends when a defender tackles the ball carrier, he runs out of bounds, or everyone gets stuck.</li>
+    </ul>
+    <h2>Keyboard</h2>
+    <ul>
+      <li>Action keys: Red <b>Left Ctrl</b> or <b>Z</b>, Blue <b>Right Ctrl</b> or <b>M</b>.</li>
+      <li>Before the snap, your action key is the same as pressing <b>Ready</b>. <b>Space</b> snaps.</li>
+      <li>During a (p) play, the offense's action key throws to the receiver farthest downfield. During an (r) play it starts a lateral: tap the spot within 3 seconds.</li>
+      <li><b>Esc</b> closes this help.</li>
     </ul>
     <h2>Scoring</h2>
     <ul>
@@ -159,7 +190,9 @@ const OFF = {
   'Trips': [...LINE, ['WR', 1.1, -18, 0, 81], ['WR', 1.1, 19, 0, 11], ['WR', 1.6, 15, 0, 15],
     ['WR', 2.1, 11, 0, 17], ['QB', 5, 0, 0, 12], ['RB', 5.5, -2.5, 20, 22]]
 };
-const DL4 = [['DL', 1, -4, 0, 90], ['DL', 1, -2, 0, 93], ['DL', 1, 2, 0, 97], ['DL', 1, 4, 0, 99]];
+// (p) pass play: the action key throws to the farthest receiver. (r) run play: it starts a lateral.
+const PLAY_TYPE = { 'I-Form': 'r', 'Shotgun': 'p', 'Spread': 'p', 'Power': 'r', 'Trips': 'p' };
+const DL4 =[['DL', 1, -4, 0, 90], ['DL', 1, -2, 0, 93], ['DL', 1, 2, 0, 97], ['DL', 1, 4, 0, 99]];
 const CB = [['CB', 6, -17, 0, 21], ['CB', 6, 17, 0, 24]];
 const DEF = {
   '4-3': [...DL4, ['LB', 4.5, -4, 0, 50], ['LB', 4.5, 0, 0, 54], ['LB', 4.5, 4, 0, 56], ...CB,
@@ -179,9 +212,13 @@ const DEF = {
 // Heavier figures shove lighter ones aside: linemen hold their ground, receivers bounce off.
 const MASS = { C: 2.4, G: 2.4, T: 2.4, DL: 1.7, TE: 1.6, FB: 1.5, LB: 1.3 };
 const CARRIER_BOOST = 1.1, TACKLE_CHANCE = 0.65;
+// Passing. PU is a "player unit", the diameter of one figure.
+const PU = 2 * R, CATCH_CHANCE = 0.9, BALL_SPEED = 22, MAX_THROW = 55, TARGET_SECS = 3;
+const GOLD = '#ffd83a', LIGHT = { red: '#ff6b6e', blue: '#6fa8ff' };
 
 const $ = id => document.getElementById(id);
-const canvas = $('field'), ctx = canvas.getContext('2d');
+const canvas = $('field');
+let ctx = canvas.getContext('2d'); // swapped to the replay canvas while the replay is drawn
 const S = { phase: 'intro', score: { red: 0, blue: 0 }, players: { red: [], blue: [] }, log: [] };
 let all = [];
 
@@ -270,6 +307,22 @@ function say(text) {
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   } catch (_) { /* speech is optional */ }
 }
+// The sportscaster: a brighter, faster voice than the referee's "Hut! Hut! Hike!".
+let caster;
+function announce(text) {
+  if (!A.on || !window.speechSynthesis) return;
+  try {
+    if (!caster) {
+      const vs = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang));
+      caster = vs.find(v => /guy|david|mark|daniel|alex|fred|male/i.test(v.name)) || vs[0];
+    }
+    const u = new SpeechSynthesisUtterance(text);
+    if (caster) u.voice = caster;
+    u.rate = 1.15; u.pitch = 1.2; u.volume = 1;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch (_) { /* speech is optional */ }
+}
+const pick = list => list[Math.floor(Math.random() * list.length)];
 
 /* ---------------- game state ---------------- */
 function makeTeam(team) {
@@ -326,10 +379,23 @@ const qbOf = team => S.players[team].find(p => p.role === 'QB');
 function newSetup() {
   Object.assign(S, {
     phase: 'setup', ready: { red: false, blue: false }, clock: PLAY_CLOCK, drawer: { red: false, blue: false },
-    carrier: null, ball: null, aim: null, kick: null, thrown: false, puntArm: -Infinity, afterDead: null
+    carrier: null, ball: null, aim: null, kick: null, thrown: false, puntArm: -Infinity, afterDead: null,
+    target: null, completed: false, rec: [], recT: 0, replay: null
   });
+  $('replay').hidden = true;
   drags.clear();
   applyFormation('red'); applyFormation('blue');
+  markPlayStart();
+}
+// The replay draws the scrimmage and first-down lines where they were when the play began.
+function markPlayStart() { S.playLos = S.los; S.playFd = S.firstDownX; S.playPoss = S.poss; }
+function toggleReady(team) {
+  if (S.phase !== 'setup') return;
+  if (!S.ready[team]) {
+    S.ready[team] = true; S.drawer[team] = false; dropDragsOf(team);
+    if (S.aim && S.aim.team === team) S.aim = null;
+    if (S.ready.red && S.ready.blue) flash('Both teams ready', null, 'Snap the ball', 1.2);
+  } else if (S.clock > 0) S.ready[team] = false;
 }
 function visible(team) {
   // A team that has pressed Ready is hidden until the other team is ready too.
@@ -338,6 +404,8 @@ function visible(team) {
 function snap() {
   if (S.phase !== 'setup' || !(S.ready.red && S.ready.blue)) return;
   S.phase = 'hike'; S.hikeT = 0; S.hikeStep = -1; drags.clear();
+  S.playType = PLAY_TYPE[S.form[S.poss].off];
+  markPlayStart();
   say('Hut! Hut! Hike!');
 }
 function goLive() {
@@ -354,6 +422,66 @@ function passOK() {
   const c = S.carrier;
   return S.phase === 'live' && c && c.role === 'QB' && c.team === S.poss && !S.thrown && !S.ball &&
     DIR[S.poss] * (c.x - S.los) <= 0;
+}
+
+/* ---------------- passing and lateraling: press the action button, then tap a target ---------------- */
+function openTarget(team) {
+  if (team !== S.poss || !passOK() || S.target) return;
+  S.target = { kind: S.playType === 'r' ? 'lateral' : 'pass', until: S.t + TARGET_SECS };
+}
+function farthestReceiver() {
+  // Farthest from the quarterback: at the snap every receiver is level, so "most downfield" would
+  // pick the tight end beside the linemen.
+  const qb = S.carrier;
+  let best = null;
+  for (const p of S.players[S.poss]) {
+    if (p !== qb && /^(WR|TE|RB|FB)$/.test(p.role) && (!best || dist(p, qb) > dist(best, qb))) best = p;
+  }
+  return best;
+}
+// An action key (Left Ctrl / Z for Red, Right Ctrl / M for Blue).
+function actionKey(team) {
+  if (S.phase === 'setup') { toggleReady(team); return; }
+  if (S.phase !== 'live' || team !== S.poss || !passOK()) return;
+  if (S.playType === 'r') { openTarget(team); return; }
+  const p = farthestReceiver();
+  if (!p) return;
+  // Lead him a little: throw to where he is heading.
+  const lead = dist(p, S.carrier) / BALL_SPEED * p.speed * 0.7;
+  throwTo({ x: p.x + Math.cos(p.h) * lead, y: p.y + Math.sin(p.h) * lead }, 'pass');
+}
+function throwTo(t, kind) {
+  if (!passOK()) return;
+  const qb = S.carrier, d = DIR[S.poss];
+  let tx = t.x, ty = clamp(t.y, -1, FIELD_H + 1);
+  if (kind === 'lateral' && d * (tx - qb.x) > 0) tx = qb.x; // a lateral goes sideways or back
+  let len = Math.hypot(tx - qb.x, ty - qb.y);
+  if (len < 0.5) return;
+  if (len > MAX_THROW) { tx = qb.x + (tx - qb.x) / len * MAX_THROW; ty = qb.y + (ty - qb.y) / len * MAX_THROW; len = MAX_THROW; }
+  // Pressure: the gap between the quarterback and the nearest defender. A gap of 1 PU or more is a
+  // clean pocket; it falls to nothing when a defender is touching him.
+  let gap = Infinity;
+  for (const p of S.players[other(S.poss)]) gap = Math.min(gap, dist(p, qb) - PU);
+  const ux = (tx - qb.x) / len, uy = (ty - qb.y) / len;
+  S.ball = {
+    x: qb.x, y: qb.y, tx, ty, vx: ux * BALL_SPEED, vy: uy * BALL_SPEED, speed: BALL_SPEED, dist: 0, max: len,
+    kind, pressure: clamp(gap / PU, 0, 1), thrower: qb
+  };
+  S.thrown = true; S.target = null; S.carrier = null; grunt(0.5);
+}
+// The ball comes down at the target. Everyone within 2 PU is eligible; closer players are likelier.
+function landBall(b) {
+  const elig = [];
+  let sum = 0;
+  for (const p of all) {
+    if (p === b.thrower) continue;
+    const dd = Math.hypot(p.x - b.tx, p.y - b.ty);
+    if (dd <= 2 * PU) { const w = 1 - dd / (2 * PU) + 0.05; elig.push([p, w]); sum += w; }
+  }
+  if (!elig.length || Math.random() >= CATCH_CHANCE * b.pressure) return null;
+  let r = Math.random() * sum;
+  for (const [p, w] of elig) { r -= w; if (r <= 0) return p; }
+  return elig[elig.length - 1][0];
 }
 
 /* ---------------- the play ---------------- */
@@ -400,22 +528,25 @@ function stepLive(dt) {
     if (p.x < 0.4) { p.x = 0.4; p.h = Math.PI - p.h; }
     if (p.x > FIELD_W - 0.4) { p.x = FIELD_W - 0.4; p.h = Math.PI - p.h; }
   }
-  if (S.ball) {
+  if (S.ball && !pending) {
     const b = S.ball;
     b.x += b.vx * dt; b.y += b.vy * dt; b.dist += b.speed * dt;
-    if (b.dist > 2.5) {
-      for (const p of all) {
-        if (b.tried.has(p) || Math.hypot(p.x - b.x, p.y - b.y) > 1.8) continue;
-        b.tried.add(p);
-        const offense = p.team === S.poss;
-        if (Math.random() < (offense ? 0.6 : 0.1)) {
-          S.ball = null; setCarrier(p); grunt(0.5);
-          if (offense) flash('Caught!', p.team); else { flash('INTERCEPTED!', p.team); crowd(0.8); }
-          break;
-        }
+    if (b.dist >= b.max) {
+      b.x = b.tx; b.y = b.ty;
+      const p = landBall(b);
+      S.ball = null;
+      if (!p) { pending = b.kind === 'lateral' ? 'dropped' : 'incomplete'; S.dropX = b.tx; }
+      else {
+        setCarrier(p); grunt(0.5);
+        if (p.team !== S.poss) { flash('INTERCEPTED!', p.team); crowd(0.8); }
+        else if (b.kind === 'pass') { S.completed = true; flash('Caught!', p.team); }
+        else flash('Lateral!', p.team, '', 0.8);
       }
     }
-    if (S.ball && (b.dist >= b.max || b.y < -2 || b.y > FIELD_H + 2 || b.x < -2 || b.x > FIELD_W + 2)) pending = 'incomplete';
+  }
+  if (S.target) {
+    if (S.t > S.target.until || !passOK()) S.target = null;
+    else S.bestT = S.t; // no "stopped" whistle while the offense is choosing a target
   }
   const c = S.carrier;
   if (!pending && c) {
@@ -430,36 +561,50 @@ function stepLive(dt) {
   if (pending) endPlay(pending);
 }
 
+const gainText = g => (g > 0 ? `Gain of ${g}` : g < 0 ? `Loss of ${-g}` : 'No gain');
+const yds = n => `${n} yard${n === 1 ? '' : 's'}`;
 function endPlay(kind) {
-  S.phase = 'dead'; S.aim = null; rattle(false); whistle();
-  if (!S.carrier && kind !== 'incomplete') kind = 'incomplete'; // whistle with the ball in the air
-  S.endInfo = { kind, by: kind === 'tackle' ? S.tackledBy : '', carrier: S.carrier ? S.carrier.role : '', t: +S.t.toFixed(1) };
+  S.phase = 'dead'; S.aim = null; S.target = null; rattle(false); whistle();
+  if (!S.carrier && kind !== 'incomplete' && kind !== 'dropped') kind = 'incomplete'; // whistle with the ball in the air
   const off = S.poss, d = DIR[off], c = S.carrier, ct = c ? c.team : off;
-  let text = '', sub = '';
+  const sack = kind === 'tackle' && c && c.role === 'QB' && ct === off && d * (c.x - S.los) < 0;
+  S.endInfo = { kind: sack ? 'sack' : kind, by: kind === 'tackle' ? S.tackledBy : '', carrier: c ? c.role : '', completed: S.completed, t: +S.t.toFixed(1) };
+  let label, sub = '', call, color = GOLD;
   const inOwnEndZone = c && DIR[ct] * (c.x - ownGoalX(ct)) < 0;
   if (kind === 'td') {
-    S.score[ct] += 7; text = `TOUCHDOWN ${cap(ct)}!`; sub = '+7';
+    S.score[ct] += 7; label = 'TOUCHDOWN!'; sub = `${cap(ct)} +7`; color = LIGHT[ct];
+    call = `Touchdown! Touchdown, ${ct}! ${pick(['He goes all the way!', 'Nobody could stop him!', 'What a play!'])}`;
     giveBall(other(ct), ownYard(other(ct), 25)); crowd(1.3);
   } else if (kind === 'incomplete') {
-    text = 'Incomplete'; sub = advance(S.los);
+    label = 'INCOMPLETE PASS'; call = pick(['Incomplete! The pass falls to the turf.', 'Incomplete! Nobody home.', 'The pass is no good. Incomplete.']);
+    const note = advance(S.los); sub = note; if (note) call += ` ${note}`;
+  } else if (kind === 'dropped') {
+    const spot = clamp(S.dropX, 10.5, 109.5), gain = Math.round(d * (spot - S.los));
+    label = 'LATERAL DROPPED!'; call = 'The lateral hits the ground! Dead ball.';
+    const note = advance(spot); sub = [gainText(gain), note].filter(Boolean).join(' · '); if (note) call += ` ${note}`;
   } else if (kind === 'safety' || inOwnEndZone) {
-    if (ct !== off) { text = 'Touchback'; giveBall(ct, ownYard(ct, 20)); }
+    if (ct !== off) { label = 'TOUCHBACK'; call = 'Touchback.'; giveBall(ct, ownYard(ct, 20)); sub = `${cap(ct)} ball at ${fieldPos(S.los)}`; }
     else {
-      S.score[other(ct)] += 2; text = 'SAFETY!'; sub = `+2 ${cap(other(ct))}`;
+      S.score[other(ct)] += 2; label = 'SAFETY!'; sub = `${cap(other(ct))} +2`; color = LIGHT[other(ct)];
+      call = `Safety! Two points for ${other(ct)}!`;
       giveBall(other(ct), ownYard(other(ct), 35)); crowd(1);
     }
+  } else if (ct !== off) {
+    label = 'INTERCEPTION!'; color = LIGHT[ct];
+    call = `Intercepted! ${cap(ct.charAt(0)) + ct.slice(1)} picks it off!`;
+    giveBall(ct, c.x); sub = `${cap(ct)} ball at ${fieldPos(S.los)}`;
   } else {
-    const spot = c.x;
-    const lead = { tackle: 'Tackled', oob: 'Out of bounds', stall: 'Stopped', time: 'Whistle' }[kind];
-    if (ct !== off) {
-      text = 'Interception!'; giveBall(ct, spot); sub = `${cap(ct)} ball at ${fieldPos(S.los)}`;
-    } else {
-      const gain = Math.round(d * (spot - S.los));
-      text = gain > 0 ? `Gain of ${gain}` : gain < 0 ? `Loss of ${-gain}` : 'No gain';
-      sub = [lead, advance(spot)].filter(Boolean).join(' · ');
-    }
+    const gain = Math.round(d * (c.x - S.los)), note = advance(c.x);
+    sub = [gainText(gain), note].filter(Boolean).join(' · ');
+    if (sack) { label = 'SACK!'; call = `Sacked! The quarterback goes down${gain < 0 ? ` for a loss of ${yds(-gain)}` : ''}!`; }
+    else if (S.completed) { label = 'COMPLETE PASS!'; call = gain > 0 ? `Complete! A gain of ${yds(gain)}!` : 'Complete, but no gain.'; }
+    else if (kind === 'oob') { label = 'OUT OF BOUNDS'; call = `He steps out of bounds${gain > 0 ? ` after a gain of ${yds(gain)}` : ''}.`; }
+    else if (gain >= 12) { label = 'BIG GAIN!'; call = `Look at him go! A gain of ${yds(gain)}!`; }
+    else if (kind === 'tackle') { label = 'TACKLED!'; call = gain > 0 ? `Brought down after a gain of ${yds(gain)}.` : 'Stuffed! No room to run.'; }
+    else { label = 'STOPPED!'; call = gain > 0 ? `The pile stops him after ${yds(gain)}.` : 'Going nowhere. The whistle blows.'; }
+    if (note) call += ` ${note}`;
   }
-  finishPlay(text, sub, ct);
+  finishPlay(label, sub, call, color);
 }
 // Move the ball to the spot and count downs. Returns a note for the scoreboard message.
 function advance(spot) {
@@ -470,7 +615,7 @@ function advance(spot) {
   if (S.down > 4) { const was = S.poss; giveBall(other(was), S.los); return `Turnover on downs, ${cap(other(was))} ball`; }
   return '';
 }
-function finishPlay(text, sub, team) {
+function finishPlay(label, sub, call, color = GOLD) {
   S.playsLeft--;
   const done = TOTAL_PLAYS - S.playsLeft;
   if (S.playsLeft <= 0) S.afterDead = 'over';
@@ -479,8 +624,69 @@ function finishPlay(text, sub, team) {
     giveBall(r, ownYard(r, 25)); sub = [sub, `Halftime: ${cap(r)} ball`].filter(Boolean).join(' · ');
   }
   S.phase = 'dead'; S.deadT = 0;
-  S.log.push(text);
-  flash(text, team, sub, 2.8);
+  S.log.push(label);
+  showReplay(label, sub, color);
+  announce(call);
+}
+
+/* ---------------- the replay: the last 3 seconds of the play, in a pop-up ---------------- */
+const REPLAY_SECS = 3;
+function record(dt) {
+  S.recT += dt;
+  S.rec.push({
+    t: S.recT, ps: all.map(p => [p.x, p.y, p.h]), ball: ballPose(),
+    c: S.carrier ? all.indexOf(S.carrier) : -1, tgt: S.ball ? [S.ball.tx, S.ball.ty] : null
+  });
+  while (S.rec.length > 2 && S.rec[0].t < S.recT - REPLAY_SECS) S.rec.shift();
+}
+function showReplay(label, sub, color) {
+  $('msg').classList.remove('show'); S.msgT = 0;
+  const box = $('replay'), lab = $('rLabel');
+  lab.textContent = label; lab.style.color = color; $('rSub').textContent = sub;
+  lab.style.animation = 'none'; void lab.offsetWidth; lab.style.animation = '';
+  box.hidden = !S.rec.length;
+  if (box.hidden) return;
+  // Size the canvas to the pop-up, 2:1, but never taller than 42% of the screen.
+  box.style.width = '';
+  const cv = $('rcv'), w = Math.round(Math.min(box.clientWidth - 8, innerHeight * 0.84)), h = Math.round(w / 2);
+  box.style.width = (w + 8) + 'px'; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  S.replay = { rec: S.rec, meta: all.map(p => ({ team: p.team, num: p.num })), crop: cropFor(S.rec, 2) };
+}
+// Frame the action: everywhere the ball went, with some room around it.
+function cropFor(rec, aspect) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const add = (x, y) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
+  for (const f of rec) {
+    if (f.ball) add(f.ball[0], f.ball[1]);
+    if (f.c >= 0) add(f.ps[f.c][0], f.ps[f.c][1]);
+    if (f.tgt) add(f.tgt[0], f.tgt[1]);
+  }
+  if (!isFinite(x0)) add(S.playLos, MID);
+  const pad = 9;
+  let w = Math.max(x1 - x0 + 2 * pad, 40), h = Math.max(y1 - y0 + 2 * pad, w / aspect);
+  w = Math.max(w, h * aspect);
+  const fit = (c, size, lo, hi) => (size >= hi - lo ? (lo + hi) / 2 : clamp(c, lo + size / 2, hi - size / 2));
+  const cx = fit((x0 + x1) / 2, w, -2, FIELD_W + 2), cy = fit((y0 + y1) / 2, h, -2, FIELD_H + 2);
+  return { x: cx - w / 2, y: cy - h / 2, w, h };
+}
+function drawReplay() {
+  const RP = S.replay, rec = RP.rec, cv = $('rcv');
+  const w = cv.clientWidth, h = cv.clientHeight, pr = window.devicePixelRatio || 1;
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w * pr) || cv.height !== Math.round(h * pr)) { cv.width = Math.round(w * pr); cv.height = Math.round(h * pr); }
+  const rt = rec[0].t + S.deadT;
+  const fr = rec.find(f => f.t >= rt) || rec[rec.length - 1];
+  const saveL = L, saveCtx = ctx, cr = RP.crop, s = w / cr.w;
+  L = { s, ox: -cr.x * s, oy: -cr.y * s }; ctx = cv.getContext('2d');
+  try {
+    ctx.setTransform(pr, 0, 0, pr, 0, 0);
+    ctx.fillStyle = '#151a15'; ctx.fillRect(0, 0, w, h);
+    drawBoard({ los: S.playLos, fd: S.playFd, poss: S.playPoss });
+    if (fr.tgt) drawTargetZone(fr.tgt[0], fr.tgt[1]);
+    fr.ps.forEach((q, i) => drawFigure({ x: q[0], y: q[1], h: q[2], ...RP.meta[i] }, false));
+    if (fr.c >= 0) { const q = fr.ps[fr.c]; drawCarrier({ x: q[0], y: q[1], h: q[2] }); }
+    if (fr.ball) drawBall(...fr.ball);
+  } finally { L = saveL; ctx = saveCtx; }
 }
 
 /* ---------------- kicks ---------------- */
@@ -493,9 +699,9 @@ function punt() {
   const land = S.los + d * rand(34, 50), y1 = MID + rand(-12, 12);
   startKick(from, MID, land, y1, 1.7, () => {
     const yards = Math.round(Math.abs(land - S.los));
-    if (d * (land - goalX(off)) >= 0) { giveBall(other(off), ownYard(other(off), 20)); return ['Punt: touchback', `${cap(other(off))} ball at ${fieldPos(S.los)}`]; }
+    if (d * (land - goalX(off)) >= 0) { giveBall(other(off), ownYard(other(off), 20)); return ['TOUCHBACK', `Punt into the end zone · ${cap(other(off))} ball at ${fieldPos(S.los)}`, 'The punt sails into the end zone. Touchback.']; }
     giveBall(other(off), land);
-    return [`Punt, ${yards} yards`, `${cap(other(off))} ball at ${fieldPos(S.los)}`];
+    return ['PUNT!', `${yds(yards)} · ${cap(other(off))} ball at ${fieldPos(S.los)}`, `A booming punt of ${yds(yards)}!`];
   });
 }
 function fieldGoal(offsetAngle) {
@@ -506,9 +712,9 @@ function fieldGoal(offsetAngle) {
   const x1 = short ? hx + d * yd * 0.85 : posts, y1 = MID + (short ? lateral * 0.85 : lateral);
   startKick(hx, MID, x1, y1, 1.4, () => {
     const dist = Math.round(yd);
-    if (good) { S.score[off] += 3; giveBall(other(off), ownYard(other(off), 25)); crowd(1); return [`${dist}-yard field goal is GOOD!`, '+3']; }
+    if (good) { S.score[off] += 3; giveBall(other(off), ownYard(other(off), 25)); crowd(1); return ['IT\'S GOOD!', `${dist}-yard field goal · ${cap(off)} +3`, `The kick is up... and it's good! A ${dist} yard field goal!`, LIGHT[off]]; }
     giveBall(other(off), S.los);
-    return [`${dist}-yard field goal: no good`, short ? 'Short' : lateral > 0 ? 'Wide' : 'Wide'];
+    return ['NO GOOD!', `${dist}-yard field goal · ${short ? 'Short' : 'Wide'}`, `The kick is up... and it's no good! ${short ? 'It falls short.' : 'Wide!'}`];
   });
 }
 function startKick(x0, y0, x1, y1, dur, done) {
@@ -551,6 +757,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!helpOpen) update(dt); // the game, including the play clock, is paused while help is open
   draw(); updateUI();
+  if (S.replay && !$('replay').hidden) drawReplay();
   requestAnimationFrame(frame);
 }
 function update(dt) {
@@ -568,16 +775,18 @@ function update(dt) {
     if (S.hikeT > 1.3) goLive();
   } else if (S.phase === 'live') {
     stepLive(dt / 2); if (S.phase === 'live') stepLive(dt / 2);
+    record(dt); // after the step, so the replay ends on the whistle
     chatterT += dt; if (chatterT > 0.09) { chatterT = 0; if (S.phase === 'live') rattleChatter(); }
   } else if (S.phase === 'kick') {
-    const k = S.kick; k.t += dt;
+    const k = S.kick; k.t = Math.min(k.dur, k.t + dt);
+    record(dt);
     if (k.t >= k.dur) {
-      const team = S.poss, [text, sub] = k.done();
-      S.kick = null; whistle(); finishPlay(text, sub, team);
+      const [label, sub, call, color] = k.done();
+      S.kick = null; whistle(); finishPlay(label, sub, call, color);
     }
   } else if (S.phase === 'dead') {
     S.deadT += dt;
-    if (S.deadT > 3) { if (S.afterDead === 'over') showOver(); else newSetup(); }
+    if (S.deadT > REPLAY_SECS + 0.6) { if (S.afterDead === 'over') showOver(); else newSetup(); }
   }
   if (S.msgT > 0) { S.msgT -= dt; if (S.msgT <= 0) $('msg').classList.remove('show'); }
 }
@@ -592,10 +801,11 @@ let L = { s: 10, ox: 0, oy: 0 }, dpr = 1, panelW = 180;
 function layout() {
   dpr = window.devicePixelRatio || 1;
   canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
-  panelW = Math.round(clamp(innerWidth * 0.12, 120, 220));
+  // The side panels are kept narrow so the field can be as large as possible.
+  panelW = Math.round(clamp(innerWidth * 0.07, 104, 150));
   for (const id of ['panelRed', 'panelBlue']) $(id).style.width = panelW + 'px';
-  const left = panelW + 6, right = innerWidth - panelW - 6, top = 70, bottom = innerHeight - 78;
-  const w = right - left, h = bottom - top, s = Math.max(2, Math.min(w / 123.5, h / 57.5));
+  const left = panelW + 4, right = innerWidth - panelW - 4, top = 60, bottom = innerHeight - 72;
+  const w = right - left, h = bottom - top, s = Math.max(2, Math.min(w / 123.4, h / 57.4));
   L = { s, ox: left + (w - 120 * s) / 2, oy: top + (h - FIELD_H * s) / 2 };
 }
 const X = x => L.ox + x * L.s, Y = y => L.oy + y * L.s;
@@ -604,6 +814,59 @@ function draw() {
   const s = L.s;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#151a15'; ctx.fillRect(0, 0, innerWidth, innerHeight);
+  drawBoard(S.phase !== 'intro' ? { los: S.los, fd: S.firstDownX, poss: S.poss } : null);
+  if (S.phase === 'intro' || S.phase === 'over') return;
+  if (S.target && S.carrier) drawTargeting();
+  if (S.ball) drawTargetZone(S.ball.tx, S.ball.ty);
+  const editable = t => S.phase === 'setup' && !S.ready[t];
+  for (const t of ['red', 'blue']) {
+    if (!visible(t)) continue;
+    for (const p of S.players[t]) drawFigure(p, editable(t));
+  }
+  if (S.carrier && S.phase !== 'setup') drawCarrier(S.carrier);
+  const bp = ballPose();
+  if (bp) drawBall(...bp);
+  if (S.aim) drawAim();
+}
+function ballPose() {
+  if (S.ball) {
+    const b = S.ball, f = b.dist / b.max;
+    return [b.x, b.y, Math.atan2(b.vy, b.vx), 4 * f * (1 - f) * Math.min(3, b.max / 8)];
+  }
+  if (S.kick) {
+    const k = S.kick, f = Math.min(1, k.t / k.dur);
+    return [k.x0 + (k.x1 - k.x0) * f, k.y0 + (k.y1 - k.y0) * f, Math.atan2(k.y1 - k.y0, k.x1 - k.x0), 4 * f * (1 - f) * 9];
+  }
+  return null;
+}
+function drawCarrier(c) {
+  ctx.strokeStyle = '#ffe14a'; ctx.lineWidth = Math.max(2, L.s * 0.25);
+  ctx.beginPath(); ctx.arc(X(c.x), Y(c.y), R * L.s * 1.45, 0, Math.PI * 2); ctx.stroke();
+  drawBall(c.x + Math.cos(c.h) * 0.5, c.y + Math.sin(c.h) * 0.5, c.h, 0);
+}
+// Where the ball will come down, and the 2 PU circle of players who can catch it.
+function drawTargetZone(x, y) {
+  const s = L.s;
+  ctx.fillStyle = 'rgba(255,225,74,.16)'; ctx.strokeStyle = 'rgba(255,225,74,.85)';
+  ctx.lineWidth = Math.max(1.5, s * 0.15); ctx.setLineDash([s * 0.6, s * 0.4]);
+  ctx.beginPath(); ctx.arc(X(x), Y(y), 2 * PU * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.setLineDash([]);
+  const k = s * 0.7;
+  ctx.beginPath(); ctx.moveTo(X(x) - k, Y(y) - k); ctx.lineTo(X(x) + k, Y(y) + k);
+  ctx.moveTo(X(x) + k, Y(y) - k); ctx.lineTo(X(x) - k, Y(y) + k); ctx.stroke();
+}
+// While the offense picks a target: a countdown ring on the QB, and for a lateral the allowed area.
+function drawTargeting() {
+  const s = L.s, qb = S.carrier, d = DIR[S.poss], left = Math.max(0, S.target.until - S.t) / TARGET_SECS;
+  if (S.target.kind === 'lateral') {
+    const x0 = d > 0 ? -2 : qb.x, x1 = d > 0 ? qb.x : FIELD_W + 2;
+    ctx.fillStyle = 'rgba(255,225,74,.12)'; ctx.fillRect(X(x0), Y(-1), (x1 - x0) * s, (FIELD_H + 2) * s);
+  }
+  ctx.strokeStyle = '#ffe14a'; ctx.lineWidth = Math.max(3, s * 0.4);
+  ctx.beginPath(); ctx.arc(X(qb.x), Y(qb.y), R * s * 2.2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
+}
+function drawBoard(lines) {
+  const s = L.s;
   // sheet-metal board and rails
   const g = ctx.createLinearGradient(0, Y(-2), 0, Y(FIELD_H + 2));
   g.addColorStop(0, '#9aa0a6'); g.addColorStop(0.5, '#6b7176'); g.addColorStop(1, '#8c9298');
@@ -635,34 +898,13 @@ function draw() {
   for (const [x, label, rot] of [[5, 'RED', -Math.PI / 2], [115, 'BLUE', Math.PI / 2]]) {
     ctx.save(); ctx.translate(X(x), Y(MID)); ctx.rotate(rot); ctx.fillText(label, 0, 0); ctx.restore();
   }
-  if (S.phase !== 'intro') {
+  if (lines && lines.poss) {
     ctx.lineWidth = Math.max(2, s * 0.3);
-    ctx.strokeStyle = '#59b0ff'; ctx.beginPath(); ctx.moveTo(X(S.los), Y(0)); ctx.lineTo(X(S.los), Y(FIELD_H)); ctx.stroke();
-    if (S.firstDownX !== goalX(S.poss)) {
-      ctx.strokeStyle = '#ffd400'; ctx.beginPath(); ctx.moveTo(X(S.firstDownX), Y(0)); ctx.lineTo(X(S.firstDownX), Y(FIELD_H)); ctx.stroke();
+    ctx.strokeStyle = '#59b0ff'; ctx.beginPath(); ctx.moveTo(X(lines.los), Y(0)); ctx.lineTo(X(lines.los), Y(FIELD_H)); ctx.stroke();
+    if (lines.fd !== goalX(lines.poss)) {
+      ctx.strokeStyle = '#ffd400'; ctx.beginPath(); ctx.moveTo(X(lines.fd), Y(0)); ctx.lineTo(X(lines.fd), Y(FIELD_H)); ctx.stroke();
     }
   }
-  if (S.phase === 'intro' || S.phase === 'over') return;
-  const editable = t => S.phase === 'setup' && !S.ready[t];
-  for (const t of ['red', 'blue']) {
-    if (!visible(t)) continue;
-    for (const p of S.players[t]) drawFigure(p, editable(t));
-  }
-  if (S.carrier && S.phase !== 'setup') {
-    const c = S.carrier;
-    ctx.strokeStyle = '#ffe14a'; ctx.lineWidth = Math.max(2, s * 0.25);
-    ctx.beginPath(); ctx.arc(X(c.x), Y(c.y), R * s * 1.45, 0, Math.PI * 2); ctx.stroke();
-    drawBall(c.x + Math.cos(c.h) * 0.5, c.y + Math.sin(c.h) * 0.5, c.h, 0);
-  }
-  if (S.ball) {
-    const b = S.ball, f = b.dist / b.max, hgt = 4 * f * (1 - f) * 3;
-    drawBall(b.x, b.y, Math.atan2(b.vy, b.vx), hgt);
-  }
-  if (S.kick) {
-    const k = S.kick, f = Math.min(1, k.t / k.dur);
-    drawBall(k.x0 + (k.x1 - k.x0) * f, k.y0 + (k.y1 - k.y0) * f, Math.atan2(k.y1 - k.y0, k.x1 - k.x0), 4 * f * (1 - f) * 9);
-  }
-  if (S.aim) drawAim();
 }
 function drawFigure(p, editable) {
   const s = L.s, x = X(p.x), y = Y(p.y), r = R * s;
@@ -725,8 +967,9 @@ function panelHTML(team) {
       if (S.clock > 0 && !S.ready[other(team)]) h += `<div class="hint">Hidden until ${cap(other(team))} is ready. Tap to change.</div>`;
     } else {
       const forms = Object.keys(off ? OFF : DEF), cur = off ? S.form[team].off : S.form[team].def;
-      h += `<button data-act="drawer">${cur} ${S.drawer[team] ? '▴' : '▾'}</button>`;
-      if (S.drawer[team]) h += '<div class="forms">' + forms.map(f => `<button data-act="form" data-f="${f}" class="${f === cur ? 'cur' : ''}">${f}</button>`).join('') + '</div>';
+      const name = f => (off ? `${f} (${PLAY_TYPE[f]})` : f);
+      h += `<button data-act="drawer">${name(cur)} ${S.drawer[team] ? '▴' : '▾'}</button>`;
+      if (S.drawer[team]) h += '<div class="forms">' + forms.map(f => `<button data-act="form" data-f="${f}" class="${f === cur ? 'cur' : ''}">${name(f)}</button>`).join('') + '</div>';
       h += `<button data-act="ready" class="big ready">Ready</button>`;
       if (off) {
         const armed = performance.now() - S.puntArm < 3000;
@@ -739,9 +982,14 @@ function panelHTML(team) {
       }
     }
   } else if (S.phase === 'live' && off && passOK()) {
-    const aiming = S.aim && S.aim.kind === 'pass';
-    h += `<button data-hold="pass" class="big pass${aiming ? ' active' : ''}">${aiming ? 'Let go to throw' : 'Hold to pass'}</button>`;
-    if (!aiming) h += `<div class="hint">Or tap a teammate next to the QB to hand off</div>`;
+    const lat = S.playType === 'r';
+    if (S.target) {
+      h += `<button class="big pass active">Tap the field · ${Math.max(1, Math.ceil(S.target.until - S.t))}</button>`;
+      if (lat) h += `<div class="hint">Level with or behind the QB</div>`;
+    } else {
+      h += `<button data-act="throw" class="big pass">${lat ? 'Lateral' : 'Pass'}</button>`;
+      h += `<div class="hint">Or tap a teammate next to the QB to hand off</div>`;
+    }
   }
   return h;
 }
@@ -750,18 +998,22 @@ function updateUI() {
     const html = panelHTML(t);
     if (html !== panelCache[t]) { panelCache[t] = html; $(t === 'red' ? 'panelRed' : 'panelBlue').innerHTML = html; }
   }
-  $('scoreRed').textContent = S.score.red; $('scoreBlue').textContent = S.score.blue;
-  if (S.phase === 'intro' || S.phase === 'over' || !S.poss) { $('situ').textContent = ''; $('quarter').textContent = ''; $('clock').textContent = ''; }
+  const set = (id, v) => { const el = $(id); if (el.textContent !== String(v)) el.textContent = v; };
+  set('scoreRed', S.score.red); set('scoreBlue', S.score.blue);
+  const situ = ['vDown', 'vTogo', 'vSpot'];
+  if (S.phase === 'intro' || S.phase === 'over' || !S.poss) [...situ, 'vQtr', 'vLeft', 'vClock'].forEach(id => set(id, '–'));
   else {
-    const togo = S.firstDownX === goalX(S.poss) ? 'Goal' : Math.max(1, Math.round(Math.abs(S.firstDownX - S.los)));
-    $('situ').textContent = `${ordinal(S.down)} & ${togo} · ${fieldPos(S.los)}`;
-    $('situ').style.color = S.poss === 'red' ? '#ff9a9c' : '#9cc2ff';
-    const done = TOTAL_PLAYS - S.playsLeft, q = Math.min(4, Math.floor(done / PLAYS_PER_Q) + 1);
-    const leftQ = PLAYS_PER_Q - (done % PLAYS_PER_Q);
-    $('quarter').textContent = `Q${q} · ${leftQ} play${leftQ === 1 ? '' : 's'} left in quarter`;
+    // During the replay the board already shows the next play's situation.
+    set('vDown', ordinal(S.down));
+    set('vTogo', S.firstDownX === goalX(S.poss) ? 'Goal' : Math.max(1, Math.round(Math.abs(S.firstDownX - S.los))));
+    set('vSpot', fieldPos(S.los));
+    for (const id of situ) $(id).style.color = LIGHT[S.poss];
+    const done = Math.min(TOTAL_PLAYS - 1, TOTAL_PLAYS - S.playsLeft);
+    set('vQtr', Math.floor(done / PLAYS_PER_Q) + 1);
+    set('vLeft', PLAYS_PER_Q - (done % PLAYS_PER_Q));
     const showClock = S.phase === 'setup';
-    $('clock').textContent = showClock ? `· play clock ${Math.ceil(S.clock)}` : '';
-    $('clock').className = showClock && S.clock <= 10 ? 'low' : '';
+    set('vClock', showClock ? Math.ceil(S.clock) : '–');
+    $('vClock').className = showClock && S.clock <= 10 ? 'low' : '';
   }
   const snapBtn = $('snap');
   snapBtn.hidden = S.phase !== 'setup';
@@ -773,17 +1025,15 @@ function onPanelDown(e) {
   if (!btn) return;
   e.preventDefault();
   if (btn.dataset.hold) { startAim(btn.dataset.hold, team, e.pointerId); return; }
-  if (S.phase !== 'setup') return;
   const act = btn.dataset.act;
+  if (act === 'throw') { openTarget(team); return; }
+  if (S.phase !== 'setup') return;
   if (act === 'drawer') S.drawer[team] = !S.drawer[team];
   else if (act === 'form') {
     const role = team === S.poss ? 'off' : 'def';
     S.form[team][role] = btn.dataset.f; applyFormation(team); S.drawer[team] = false;
-  } else if (act === 'ready') {
-    S.ready[team] = true; S.drawer[team] = false; dropDragsOf(team);
-    if (S.ready.red && S.ready.blue) flash('Both teams ready', null, 'Snap the ball', 1.2);
-  } else if (act === 'unready') {
-    if (S.clock > 0) S.ready[team] = false;
+  } else if (act === 'ready' || act === 'unready') {
+    toggleReady(team);
   } else if (act === 'punt' && team === S.poss) {
     if (performance.now() - S.puntArm < 3000) punt(); else S.puntArm = performance.now();
   }
@@ -810,6 +1060,8 @@ canvas.addEventListener('pointerdown', e => {
       if (bd < grab && bd < bestD) { best = { p, mode: 'move', ox: p.x - f.x, oy: p.y - f.y }; bestD = bd; }
     }
     if (best) { drags.set(e.pointerId, best); try { canvas.setPointerCapture(e.pointerId); } catch (_) {} }
+  } else if (S.phase === 'live' && S.target && passOK()) {
+    throwTo(f, S.target.kind);
   } else if (S.phase === 'live' && S.carrier && S.carrier.role === 'QB' && S.carrier.team === S.poss && !S.thrown && !S.aim) {
     // Handoff: tap a teammate standing next to the quarterback.
     const qb = S.carrier;
@@ -848,6 +1100,22 @@ function setHelp(open) {
   if (open) { S.aim = null; rattle(false); } else if (S.phase === 'live') rattle(true);
 }
 $('helpBtn').addEventListener('click', () => setHelp(!helpOpen));
+// Keep the space bar for snapping: a clicked button keeps focus, and space would press it again.
+for (const id of ['helpBtn', 'mute', 'full']) $(id).addEventListener('click', e => e.currentTarget.blur());
+
+/* ---------------- keyboard: action keys either side, space to snap ---------------- */
+const ACTION_KEYS = { ControlLeft: 'red', KeyZ: 'red', ControlRight: 'blue', KeyM: 'blue' };
+window.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (helpOpen) { if (e.code === 'Escape') setHelp(false); return; }
+  const team = ACTION_KEYS[e.code];
+  if (team) { e.preventDefault(); audioInit(); actionKey(team); return; }
+  if (e.code === 'Space') {
+    e.preventDefault(); audioInit();
+    if (S.phase === 'intro') startGame(); else if (S.phase === 'over') showIntro(); else snap();
+  }
+});
+window.addEventListener('keyup', e => { if (e.code === 'Space') e.preventDefault(); });
 $('helpClose').addEventListener('pointerdown', e => { e.preventDefault(); setHelp(false); });
 $('full').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
@@ -860,20 +1128,23 @@ function showIntro() {
   const o = $('overlay');
   o.innerHTML = `<h1>Rattle Bowl</h1>
     <ul>
-      <li>Open your drawer to pick a formation. Drag a player to move him; drag the dot in front of him to point him.</li>
+      <li>Open your drawer to pick a formation: (p) is a pass play, (r) a run play. Drag a player to move him; drag the dot in front of him to point him.</li>
       <li>Press <b>Ready</b>. Your team hides until the other side is ready too. Then press <b>SNAP</b>.</li>
       <li>When the play clock runs out, both teams are ready, like it or not.</li>
-      <li>Offense: hold <b>Pass</b> and let go when the arrow points where you want the ball. Or tap a teammate next to the QB to hand off.</li>
+      <li>Offense: press <b>Pass</b> (<b>Lateral</b> on a run play), then tap where the ball should go within 3 seconds. Or tap a teammate next to the QB to hand off.</li>
+      <li>Keys: Red <b>Left Ctrl</b> or <b>Z</b>, Blue <b>Right Ctrl</b> or <b>M</b>, <b>Space</b> to snap. <b>?</b> shows all the controls.</li>
       <li>Players are mindless. A defender touching the ball carrier ends the play. So does getting stuck.</li>
       <li>${TOTAL_PLAYS / PLAYS_PER_Q} quarters of ${PLAYS_PER_Q} plays. Touchdown 7, field goal 3, safety 2.</li>
     </ul>
     <div class="toss">Coin toss: <span style="color:${S.openingReceiver === 'red' ? '#ff8a8c' : '#8fbaff'}">${cap(S.openingReceiver)}</span> gets the ball first.</div>
     <button id="start">Kick off</button>`;
   o.hidden = false;
-  $('start').addEventListener('pointerdown', e => { e.preventDefault(); audioInit(); o.hidden = true; newSetup(); });
+  $('start').addEventListener('pointerdown', e => { e.preventDefault(); startGame(); });
 }
+function startGame() { audioInit(); $('overlay').hidden = true; newSetup(); }
 function showOver() {
   S.phase = 'over'; rattle(false); $('msg').classList.remove('show'); S.msgT = 0;
+  $('replay').hidden = true; S.replay = null;
   const { red, blue } = S.score, o = $('overlay');
   const headline = red === blue ? `Tie game, ${red}–${blue}` : `${red > blue ? 'Red' : 'Blue'} wins ${Math.max(red, blue)}–${Math.min(red, blue)}`;
   o.innerHTML = `<h1>${headline}</h1><button id="again">Play again</button>`;
@@ -884,7 +1155,7 @@ function showOver() {
 window.addEventListener('resize', layout);
 layout(); showIntro();
 requestAnimationFrame(frame);
-window.__rattle = { S, snap, newSetup }; // for automated tests
+window.__rattle = { S, snap, newSetup, throwTo, openTarget, actionKey, farthestReceiver }; // for automated tests
 </script>
 </body>
 </html>
