@@ -70,7 +70,18 @@
   #overlay h1 { font-size: min(12vw, 80px); margin: 0 0 12px; letter-spacing: .04em; }
   #overlay ul { text-align: left; max-width: 640px; font-size: 19px; line-height: 1.45; padding-left: 22px; }
   #overlay .toss { font-size: 24px; font-weight: 800; margin: 12px 0 20px; }
-  #overlay button { font-size: 26px; font-weight: 800; padding: 16px 56px; background: #e8c547; color: #1a1a1a; }
+  #overlay button, #help button { font-size: 26px; font-weight: 800; padding: 16px 56px; background: #e8c547; color: #1a1a1a; }
+  #help {
+    position: fixed; inset: 0; background: rgba(8, 12, 8, .92); display: flex; flex-direction: column;
+    align-items: center; padding: 16px; box-sizing: border-box; overflow-y: auto; z-index: 10;
+  }
+  #help > div { margin-top: auto; } /* centred when it fits, scrolls from the top when it doesn't */
+  #help > button { margin-bottom: auto; }
+  #help[hidden] { display: none; }
+  #help h2 { font-size: 26px; margin: 18px 0 4px; }
+  #help h2:first-child { margin-top: 0; }
+  #help ul { max-width: 720px; font-size: 19px; line-height: 1.45; padding-left: 22px; margin: 6px 0; }
+  #help button { margin-top: 20px; }
 </style>
 </head>
 <body>
@@ -79,13 +90,37 @@
   <div class="sc red"><span>RED</span><b id="scoreRed">0</b></div>
   <div id="mid"><div id="situ"></div><div id="sub"><span id="quarter"></span> <span id="clock"></span></div></div>
   <div class="sc blue"><b id="scoreBlue">0</b><span>BLUE</span></div>
-  <div id="tools"><button id="mute" title="Sound on/off">🔊</button><button id="full" title="Full screen">⛶</button></div>
+  <div id="tools"><button id="helpBtn" title="Help">?</button><button id="mute" title="Sound on/off">🔊</button><button id="full" title="Full screen">⛶</button></div>
 </div>
 <div class="panel" id="panelRed" data-team="red"></div>
 <div class="panel" id="panelBlue" data-team="blue"></div>
 <button id="snap" hidden>SNAP</button>
 <div id="msg"><div id="msgMain"></div><div id="msgSub"></div></div>
 <div id="overlay"></div>
+<div id="help" hidden>
+  <div>
+    <h2>Before the snap</h2>
+    <ul>
+      <li>Tap the formation button on your side to open the drawer, then pick a formation.</li>
+      <li>Drag a player to move him. Drag the dot in front of him to turn him.</li>
+      <li>Press <b>Ready</b>. Your team hides until the other side is ready. Tap it again to change your mind.</li>
+      <li>When both teams are ready, the offense presses <b>SNAP</b>. If the play clock runs out, both teams are made ready.</li>
+      <li>Offense on 4th down: <b>Punt</b> (tap twice), or <b>Field goal</b> when close enough: hold it, and let go when the arrow points between the posts.</li>
+    </ul>
+    <h2>During the play</h2>
+    <ul>
+      <li><b>Pass:</b> hold <b>Hold to pass</b>. An arrow sweeps back and forth; let go to throw where it points.</li>
+      <li><b>Hand off:</b> tap a teammate standing next to the quarterback.</li>
+      <li>The play ends when a defender tackles the ball carrier, he runs out of bounds, or everyone gets stuck.</li>
+    </ul>
+    <h2>Scoring</h2>
+    <ul>
+      <li>Touchdown 7, field goal 3, safety 2.</li>
+      <li id="helpLength"></li>
+    </ul>
+  </div>
+  <button id="helpClose">Back to the game</button>
+</div>
 
 <script>
 'use strict';
@@ -514,7 +549,8 @@ function releaseAim() {
 let last = performance.now(), chatterT = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  update(dt); draw(); updateUI();
+  if (!helpOpen) update(dt); // the game, including the play clock, is paused while help is open
+  draw(); updateUI();
   requestAnimationFrame(frame);
 }
 function update(dt) {
@@ -805,6 +841,14 @@ $('mute').addEventListener('click', () => {
   if (A.master) A.master.gain.value = A.on ? 0.8 : 0;
   if (!A.on && window.speechSynthesis) speechSynthesis.cancel();
 });
+let helpOpen = false;
+$('helpLength').textContent = `${TOTAL_PLAYS / PLAYS_PER_Q} quarters of ${PLAYS_PER_Q} plays each.`;
+function setHelp(open) {
+  helpOpen = open; $('help').hidden = !open;
+  if (open) { S.aim = null; rattle(false); } else if (S.phase === 'live') rattle(true);
+}
+$('helpBtn').addEventListener('click', () => setHelp(!helpOpen));
+$('helpClose').addEventListener('pointerdown', e => { e.preventDefault(); setHelp(false); });
 $('full').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
